@@ -8,7 +8,7 @@
 | `~/.claude/settings.json` | Adds 4 hook entries; preserves anything else; timestamped backup created before modify | yes |
 | `~/.claude/scripts/wc-event.sh` | Hook helper script | yes |
 | `~/.claude/pet-events/` | IPC dir; transient JSON files (consumed + deleted within ms) | yes |
-| `~/.claude/logs/wc-event.log` | Hook invocation log (timestamps + event types + raw hook payloads from Claude Code) | yes |
+| `~/.claude/logs/wc-event.log` | Hook invocation log, mode 0600, rotated at ~1MB (timestamp, event type, payload size, session_id, hook_event_name, tool_name — never payload contents) | yes |
 | macOS Login Item: "Whisky Claude" | Auto-launches the app on login | yes |
 | `IOPMAssertion` (`kIOPMAssertPreventUserIdleSystemSleep`) | Held while the app runs; released on quit | yes (automatic) |
 | `UserDefaults` for `com.ahmadsharaf.WhiskyClaude` | Settings persistence | yes |
@@ -23,12 +23,13 @@ The mascot window cannot be clicked through (it intentionally passes mouse event
 
 ## What we don't do
 
-- No network calls.
+- No network calls other than Sparkle update checks (it fetches `appcast.xml` from GitHub and downloads an update only when one is available; automatic checks can be turned off in Settings).
 - No telemetry, no analytics, no crash reporting.
-- No clipboard access.
+- No clipboard reading except two user-triggered actions: "Open Claude in Terminal" (new-tab path) temporarily puts the `cd … && claude` command on the clipboard to paste it, then restores your previous clipboard; "Decode Stealth Clipboard" rewrites the clipboard text in place when you choose it.
 - No keystroke logging.
 - Audio buffers from the microphone are analyzed in-place by Apple's frameworks and discarded — they are never persisted or transmitted.
-- Hook payloads from Claude Code (which may include conversation context as part of the `Stop` hook's `last_assistant_message`) are written to `~/.claude/logs/wc-event.log` for diagnostic visibility. The log file is under your home directory and is removed by the uninstaller. **If you are running Claude Code with confidential context and don't want hook payloads in the diagnostic log, disable the log line by editing `~/.claude/scripts/wc-event.sh` and removing the `printf ' payload: ...'` line.**
+- Hook payload contents are never logged. `~/.claude/logs/wc-event.log` (0600, size-capped) records only metadata — timestamp, event type, payload byte count, session_id, hook_event_name and tool_name. The pet-event file the app consumes carries the event type, session_id and the Notification `message` (capped at 500 characters), and is deleted within milliseconds.
+- Speech recognition for wake words runs on-device only; if on-device recognition isn't available the wake word stays off rather than using Apple's servers. Transcripts are never logged.
 
 ## Reporting a vulnerability
 

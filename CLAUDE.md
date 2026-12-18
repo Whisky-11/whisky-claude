@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is
 
-Whisky Claude is a fork of Notchy (https://github.com/adamlyttleapps/notchy, MIT) being modified into a macOS app where a Claude mascot lives in the notch, jumps + plays a custom sound when Claude Code needs the user's attention, and supports a double-clap voice trigger to open a Claude terminal session. The base architecture (NotchWindow, terminal panel, Xcode detection, settings UI, checkpoints) is inherited from upstream Notchy — see the Architecture section below for what's there. Modifications happen task-by-task per the implementation plan at `docs/plans/2026-05-21-whisky-claude-fork.md`.
+Whisky Claude is a fork of Notchy (https://github.com/adamlyttleapps/notchy, MIT) being modified into a macOS app where a Claude mascot lives in the notch, jumps + plays a custom sound when Claude Code needs the user's attention, and supports a desk-slap / "hey claude" wake-word trigger to open a Claude terminal session. This repo is licensed AGPL-3.0 (since v1.3.0); upstream Notchy portions remain MIT — see LICENSE and NOTICE. The base architecture (NotchWindow, terminal panel, Xcode detection, settings UI, checkpoints) is inherited from upstream Notchy — see the Architecture section below for what's there. Modifications happen task-by-task per the implementation plan at `docs/plans/2026-05-21-whisky-claude-fork.md`.
 
 Reference clone (upstream, untouched): `~/Desktop/projects/_external/notchy/` — used as a diff anchor when merging upstream changes.
 
@@ -50,14 +50,11 @@ See `docs/plans/2026-05-21-whisky-claude-fork.md` for the implementation plan. A
    GIFs that change pose by live Claude Code state (idle / working=typing /
    waitingForInput=notification / taskCompleted=happy), cycling variants for
    variety. Rendered via `ClawdGIFView` (NSImageView, nearest-neighbor) inside the
-   existing notch choreography in `MascotWindow`. **Art is LOCAL-ONLY:** the
-   `clawd-*.gif` data sets are gitignored (clawd-on-desk, AGPL-3.0 — credit to the
-   author + Anthropic's Clawd) and never pushed to this public MIT repo. Without
-   them the mascot simply renders nothing; supply your own
-   `WhiskyClaude/Assets.xcassets/clawd-*.dataset/` gifs locally. **In a git
-   worktree** the ignored art is NOT copied by `git worktree add`, so a fresh
-   worktree builds with no mascot art — run `scripts/link-local-art.sh` to
-   symlink it from the primary checkout (auto-run by `new-task-worktree.sh`).
+   existing notch choreography in `MascotWindow`. **Art is tracked:** the
+   `clawd-*.gif` data sets (clawd-on-desk, AGPL-3.0 — credit to the author +
+   Anthropic's Clawd; see NOTICE) ship in this AGPL-3.0 repo since v1.3.0, so a
+   clone or worktree gets the mascot. `scripts/link-local-art.sh` is a leftover
+   from when the art was gitignored.
 3. Add jump-animation when waiting for input + bounce on task complete
 4. Custom attention + done sounds (user-provided)
 5. External Claude Code event hooks via `~/.claude/pet-events/` watcher

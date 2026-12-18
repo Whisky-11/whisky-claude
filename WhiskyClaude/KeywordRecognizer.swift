@@ -44,6 +44,13 @@ final class KeywordRecognizer: NSObject {
             NSLog("[WhiskyClaude] KeywordRecognizer: SFSpeechRecognizer unavailable")
             return
         }
+        // Privacy: audio must never leave the Mac. If on-device recognition
+        // isn't supported (unsupported locale / model not available), the
+        // wake word stays OFF instead of falling back to server recognition.
+        guard recognizer.supportsOnDeviceRecognition else {
+            NSLog("[WhiskyClaude] KeywordRecognizer: on-device recognition unsupported — wake word disabled")
+            return
+        }
 
         SFSpeechRecognizer.requestAuthorization { [weak self] status in
             DispatchQueue.main.async { [weak self] in
@@ -99,22 +106,19 @@ final class KeywordRecognizer: NSObject {
     }
 
     private func spinUpNewTask() {
-        guard let recognizer else { return }
+        // Never start a task that could use server recognition (see start()).
+        guard let recognizer, recognizer.supportsOnDeviceRecognition else { return }
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition {
-            req.requiresOnDeviceRecognition = true
-        }
+        req.requiresOnDeviceRecognition = true
         self.request = req
 
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             guard let self else { return }
             if let result {
                 let transcript = result.bestTranscription.formattedString.lowercased()
-                // Log every partial so we can see what the recognizer thinks
-                // it's hearing. Filter via:
-                //   log stream --predicate 'process == "WhiskyClaude"' --info | grep partial
-                NSLog("[WhiskyClaude] speech partial: \"\(transcript)\"")
+                // Transcripts are never logged — only the matched wake phrase
+                // (in checkForWakePhrase) reaches the system log.
                 self.checkForWakePhrase(transcript)
             }
             // SFSpeechRecognizer terminates the task on error (e.g. timeout

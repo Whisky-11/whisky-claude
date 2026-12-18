@@ -30,3 +30,6 @@ test.txt
 # from MIT to AGPL-3.0 in v1.3.0 specifically so the art can ship with it and every
 # user gets the mascot on clone. See NOTICE. Do NOT re-add an ignore rule here
 # without relicensing back, or the app renders an empty notch again.
+
+# graphify code-graph output (generated, local-only)
+graphify-out/

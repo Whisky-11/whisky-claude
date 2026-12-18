@@ -118,8 +118,9 @@ enum Uninstaller {
 
     // MARK: - Step helpers
 
-    /// Remove the 4 Whisky Claude hooks from ~/.claude/settings.json.
-    /// Preserves any other hooks the user has configured.
+    /// Remove Whisky Claude's hook handlers from ~/.claude/settings.json.
+    /// Preserves any other hooks the user has configured, even in the same
+    /// event arrays.
     private static func removeClaudeCodeHooks() throws {
         let settingsPath = NSString(string: "~/.claude/settings.json").expandingTildeInPath
         let url = URL(fileURLWithPath: settingsPath)
@@ -134,15 +135,28 @@ enum Uninstaller {
         let backupURL = url.appendingPathExtension("bak.\(Int(Date().timeIntervalSince1970))")
         try? FileManager.default.copyItem(at: url, to: backupURL)
 
-        // Remove our 4 hook keys while leaving any others intact.
-        let ourHookEvents = ["Stop", "Notification", "PreToolUse", "UserPromptSubmit"]
+        // Remove ONLY our own handlers (any hook whose command references
+        // wc-event.sh), in every event. install-hooks.sh appends next to the
+        // user's own hooks in the same arrays, so dropping whole event keys
+        // would delete theirs and leaving mixed arrays alone would leave ours.
+        // Matcher groups left with no handlers are dropped, then empty events,
+        // then an empty "hooks" object.
         if var hooks = json["hooks"] as? [String: Any] {
-            for event in ourHookEvents {
-                // Only remove if the command references our helper — if the user
-                // manually replaced it with something else, leave that alone.
-                if let entries = hooks[event] as? [[String: Any]],
-                   isOurHookGroup(entries) {
+            for event in Array(hooks.keys) {
+                guard let groups = hooks[event] as? [[String: Any]] else { continue }
+                var kept: [[String: Any]] = []
+                for var group in groups {
+                    if let inner = group["hooks"] as? [[String: Any]] {
+                        let others = inner.filter { !isOurHook($0) }
+                        if others.isEmpty { continue }
+                        group["hooks"] = others
+                    }
+                    kept.append(group)
+                }
+                if kept.isEmpty {
                     hooks.removeValue(forKey: event)
+                } else {
+                    hooks[event] = kept
                 }
             }
             if hooks.isEmpty {
@@ -156,18 +170,10 @@ enum Uninstaller {
         try out.write(to: url, options: .atomic)
     }
 
-    /// Returns true if every entry's inner hook command path contains the
-    /// Whisky Claude helper script — used to avoid clobbering user-customized
-    /// hooks at the same event names.
-    private static func isOurHookGroup(_ entries: [[String: Any]]) -> Bool {
-        for entry in entries {
-            guard let inner = entry["hooks"] as? [[String: Any]] else { return false }
-            for h in inner {
-                let cmd = h["command"] as? String ?? ""
-                if !cmd.contains("wc-event.sh") { return false }
-            }
-        }
-        return true
+    /// True if this hook handler runs the Whisky Claude helper script.
+    private static func isOurHook(_ hook: [String: Any]) -> Bool {
+        let cmd = hook["command"] as? String ?? ""
+        return cmd.contains("wc-event.sh")
     }
 
     private static func tryRemove(path: String, label: String, errors: inout [String]) {

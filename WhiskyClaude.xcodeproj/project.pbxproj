@@ -286,9 +286,9 @@
 				INFOPLIST_FILE = "WhiskyClaude/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Whisky Claude";
 				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "WhiskyClaude detects your active Xcode project to manage terminal sessions.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Whisky Claude controls Terminal to open a new Claude Code session when you ask it to (menu item, desk slap or wake word).";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Whisky Claude can listen for a double-clap to open a Claude terminal session. Audio is analyzed locally on your Mac and is never recorded, stored, or sent anywhere.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Whisky Claude can listen for a desk slap or a wake phrase like 'hey claude' to open a Claude terminal session. Audio is analyzed locally on your Mac and is never recorded, stored, or sent anywhere.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Whisky Claude transcribes audio on-device to detect wake phrases like 'hey claude' or 'hey whisky'. Audio never leaves your Mac.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -327,9 +327,9 @@
 				INFOPLIST_FILE = "WhiskyClaude/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Whisky Claude";
 				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "WhiskyClaude detects your active Xcode project to manage terminal sessions.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Whisky Claude controls Terminal to open a new Claude Code session when you ask it to (menu item, desk slap or wake word).";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Whisky Claude can listen for a double-clap to open a Claude terminal session. Audio is analyzed locally on your Mac and is never recorded, stored, or sent anywhere.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Whisky Claude can listen for a desk slap or a wake phrase like 'hey claude' to open a Claude terminal session. Audio is analyzed locally on your Mac and is never recorded, stored, or sent anywhere.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Whisky Claude transcribes audio on-device to detect wake phrases like 'hey claude' or 'hey whisky'. Audio never leaves your Mac.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

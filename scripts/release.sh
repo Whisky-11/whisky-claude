@@ -62,15 +62,20 @@ echo "→ signed: $SIGINFO"
 # 5. prepend appcast item (URL is deterministic — release created below).
 URL="https://github.com/${REPO}/releases/download/v${VERSION}/${ZIP}"
 PUBDATE=$(LC_ALL=C date -u +"%a, %d %b %Y %H:%M:%S +0000")
-python3 - "$VERSION" "$BUILD" "$PUBDATE" "$URL" "$SIGINFO" <<'PY'
+# minimumSystemVersion comes from the BUILT app (LSMinimumSystemVersion =
+# MACOSX_DEPLOYMENT_TARGET), never a hard-coded value — otherwise Sparkle
+# offers the update to Macs that can't launch it.
+MIN_OS=$(plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")
+[[ "$MIN_OS" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "✗ could not read LSMinimumSystemVersion from $APP"; exit 1; }
+python3 - "$VERSION" "$BUILD" "$PUBDATE" "$URL" "$SIGINFO" "$MIN_OS" <<'PY'
 import sys, re
-version, build, pubdate, url, siginfo = sys.argv[1:6]
+version, build, pubdate, url, siginfo, min_os = sys.argv[1:7]
 item = (f"    <item>\n"
         f"        <title>{version}</title>\n"
         f"        <pubDate>{pubdate}</pubDate>\n"
         f"        <sparkle:version>{build}</sparkle:version>\n"
         f"        <sparkle:shortVersionString>{version}</sparkle:shortVersionString>\n"
-        f"        <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>\n"
+        f"        <sparkle:minimumSystemVersion>{min_os}</sparkle:minimumSystemVersion>\n"
         f'        <enclosure url="{url}" type="application/octet-stream" {siginfo} />\n'
         f"    </item>\n")
 p = "appcast.xml"; s = open(p).read()
