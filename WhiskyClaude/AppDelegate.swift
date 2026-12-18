@@ -271,6 +271,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // (3) Return (key code 36) runs it. All physical key codes → layout-
             // independent.
             //
+            // System Events `key code` goes to WHATEVER app is frontmost, not to
+            // the `tell process` target — so before each key we re-check that
+            // Terminal is still frontmost and abort (error 1001 → alert) if the
+            // user switched apps during the delays. Without this a slap/wake
+            // word mid-typing could paste + Return into a chat or editor.
+            //
             // Why not `do script "cmd" in <window>` / `in selected tab of <window>`:
             // Terminal resolves both to tab 1, not the newly-created tab, so the
             // command leaks into the source tab (verified 2026-05-28).
@@ -287,10 +293,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 else
                     tell application "System Events"
                         tell process "Terminal"
+                            if frontmost is false then error "Terminal is not the frontmost app, so Whisky Claude stopped before sending any keystrokes. Try again." number 1001
                             key code 17 using {command down}
                             delay 0.35
+                            if frontmost is false then error "Terminal lost focus, so Whisky Claude stopped before pasting into another app. Try again." number 1001
                             key code 9 using {command down}
                             delay 0.2
+                            if frontmost is false then error "Terminal lost focus, so Whisky Claude stopped before pressing Return in another app. Try again." number 1001
                             key code 36
                         end tell
                     end tell

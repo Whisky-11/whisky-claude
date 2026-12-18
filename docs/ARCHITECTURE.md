@@ -2,7 +2,7 @@
 
 Whisky Claude is a forked + modified Notchy.app that puts a Claude mascot in the macOS notch,
 animates it on Claude Code activity, and supports a single-slap trigger to open a new Claude terminal session.
-Fork attribution: MIT, see LICENSE.
+License: AGPL-3.0 (since v1.3.0), see LICENSE. Upstream Notchy portions remain MIT — attribution in NOTICE.
 
 This document describes what the codebase actually contains. For the implementation plan that produced
 it, see `docs/plans/2026-05-21-whisky-claude-fork.md`. For session-startup guidance, see `CLAUDE.md`.
@@ -83,13 +83,17 @@ iTerm, any external session) via a file-based event queue.
 
 ## Hook installation
 
-`scripts/install-hooks.sh` idempotently patches `~/.claude/settings.json` with four hooks:
+`scripts/install-hooks.sh` idempotently merges four hooks into `~/.claude/settings.json`. It never replaces an
+event's array: it removes any existing Whisky Claude handler (any hook whose command references `wc-event.sh`)
+and appends one fresh entry per event, so the user's own hooks on the same events are preserved. Uninstall
+(`scripts/uninstall.sh` and the in-app `Uninstaller`) removes only those handlers and drops arrays left empty.
+Tests: `bash tests/install-hooks.test.sh`.
 
 | Hook | wc-event.sh arg | maps to |
 |---|---|---|
 | `UserPromptSubmit` | `thinking` | `.working` |
 | `PreToolUse` | `working` | `.working` |
-| `Notification` | `attention` | `.waitingForInput` |
+| `Notification` (matcher `permission_prompt\|idle_prompt`) | `attention` | `.waitingForInput` |
 | `Stop` | `done` | `.taskCompleted` |
 
 All hooks run async (`"async": true`). The helper at `scripts/dot-claude/wc-event.sh` must be copied to

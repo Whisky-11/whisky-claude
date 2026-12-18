@@ -26,11 +26,24 @@
 # Usage: wc-event.sh <event_type>   (attention | thinking | working | done | idle)
 
 set -u
+# Everything this helper creates (log, pet-event files, dirs) is private to the
+# user from the moment it exists — no window where the log is world-readable.
+umask 077
 EVENT_TYPE="${1:-idle}"
+# Only the documented event types ever reach the event file; anything else
+# becomes "idle" (which is also what the app does with an unknown type).
+case "$EVENT_TYPE" in
+    attention|thinking|working|done|idle) ;;
+    *) EVENT_TYPE=idle ;;
+esac
 LOG="$HOME/.claude/logs/wc-event.log"
 EVENTS_DIR="$HOME/.claude/pet-events"
 
 mkdir -p "$(dirname "$LOG")" "$EVENTS_DIR"
+# Create the log 0600 up front (umask above), and tighten a log left 0644 by
+# an older version of this helper. One chmod per event; cheap.
+[ -f "$LOG" ] || : > "$LOG"
+chmod 600 "$LOG" 2>/dev/null
 
 # Rotate the log if it has grown past ~1MB. Runs on every hook event, so keep
 # it cheap: a single stat-based size check, no `wc -l`, no extra subprocesses
@@ -63,10 +76,12 @@ ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 # log line (log injection) or break the one-line-per-event format.
 sanitize() { printf '%s' "$1" | tr -d '\n\r' | cut -c1-200; }
 if command -v jq >/dev/null 2>&1; then
-    session_id=$(sanitize "$(printf '%s' "$payload" | jq -r '.session_id // ""')")
-    message=$(printf '%s' "$payload" | jq -r '.message // ""')
-    hook_event_name=$(sanitize "$(printf '%s' "$payload" | jq -r '.hook_event_name // ""')")
-    tool_name=$(sanitize "$(printf '%s' "$payload" | jq -r '.tool_name // ""')")
+    session_id=$(sanitize "$(printf '%s' "$payload" | jq -r '.session_id // ""' 2>/dev/null)")
+    # message goes into the event file only (never the log) and is capped at
+    # 500 characters so a huge Notification body can't bloat pet-events.
+    message=$(printf '%s' "$payload" | jq -r '(.message // "") | tostring | .[0:500]' 2>/dev/null)
+    hook_event_name=$(sanitize "$(printf '%s' "$payload" | jq -r '.hook_event_name // ""' 2>/dev/null)")
+    tool_name=$(sanitize "$(printf '%s' "$payload" | jq -r '.tool_name // ""' 2>/dev/null)")
 else
     session_id=""
     message=""
@@ -95,12 +110,16 @@ tmp="$EVENTS_DIR/$uuid.json.tmp"
 # while we're still streaming bytes into it — Swift's JSONDecoder would
 # see truncated content and silently drop the event. The .tmp suffix means
 # the watcher's `pathExtension == "json"` filter ignores it during writing.
-cat > "$tmp" <<EOF
-{
-  "type": "$EVENT_TYPE",
-  "ts": "$ts",
-  "session_id": "$session_id",
-  "message": $(printf '%s' "$message" | jq -Rs . 2>/dev/null || echo '""')
-}
-EOF
+#
+# The JSON is built by jq with --arg, never by splicing strings into a
+# heredoc: a session_id or message containing quotes/backslashes can't break
+# out of its field or inject keys. Without jq, session_id/message are empty
+# (see above) and EVENT_TYPE is whitelisted, so the static fallback is safe.
+if command -v jq >/dev/null 2>&1; then
+    jq -n --arg type "$EVENT_TYPE" --arg ts "$ts" \
+          --arg session_id "$session_id" --arg message "$message" \
+          '{type: $type, ts: $ts, session_id: $session_id, message: $message}' > "$tmp"
+else
+    printf '{"type":"%s","ts":"%s","session_id":"","message":""}\n' "$EVENT_TYPE" "$ts" > "$tmp"
+fi
 mv "$tmp" "$final"

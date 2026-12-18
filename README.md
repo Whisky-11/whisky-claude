@@ -2,7 +2,7 @@
 
 > A native macOS companion for [Claude Code](https://claude.com/claude-code). **Clawd**, the Claude Code pixel pet, lives beside the notch on your MacBook — it idles when nothing's happening, hunches over a laptop and types while Claude is working, perks up when Claude needs your input, and celebrates when a task finishes. It also plays a sound when Claude needs your attention.
 
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue) ![Swift 6](https://img.shields.io/badge/Swift-6-orange) ![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue)
+![macOS 26+](https://img.shields.io/badge/macOS-26%2B-blue) ![Swift 5](https://img.shields.io/badge/Swift-5-orange) ![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue)
 
 > [!NOTE]
 > **The mascot art ships with this repo** — clone and build and Clawd is there.
@@ -34,7 +34,7 @@ Plus:
 
 ## Privacy
 
-- **No network calls.** Everything runs locally.
+- **The only network use is update checks.** Sparkle fetches the appcast (`appcast.xml` on GitHub) to look for new versions, and downloads an update only when one is available — turn automatic checks off in Settings. Everything else runs locally; no telemetry, no analytics.
 - **Microphone audio** (used only when the slap trigger or wake-word recognizer is enabled — **both off by default**) is analyzed in-buffer via a shared audio session and immediately discarded. It is never saved to disk, never sent anywhere.
 - **Claude Code hooks** write event payloads to `~/.claude/pet-events/`. Each event is consumed within milliseconds and deleted.
 - Sandboxing intentionally disabled — needs to read `~/.claude/pet-events/` and post an `IOPMAssertion`.
@@ -140,7 +140,7 @@ More detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Requirements
 
-- macOS 13 or later (tested on macOS 26)
+- macOS 26 (Tahoe) or later — the app's deployment target
 - A MacBook with a notch is ideal; works on un-notched Macs too (mascot anchors to menu bar bottom)
 - For wake words: microphone + Speech Recognition permission (macOS prompts on first use)
 - **To open Terminal as a new tab in your existing window** (vs. a new window every time): Accessibility permission. The first time you click "Open Claude in Terminal" or say the wake word, Whisky Claude shows a one-shot dialog with a button that deep-links to System Settings → Privacy & Security → Accessibility. Without it, Terminal still opens — just as a new window. With ad-hoc signing the binary's signature changes on every reinstall (you'd re-grant each time); see [Persistent permissions](#persistent-permissions) above for the stable-cert setup that fixes this once and for all.
