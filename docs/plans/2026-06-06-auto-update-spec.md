@@ -1,5 +1,7 @@
 # Spec — In-app Auto-Update (Sparkle)
 
+> Historical planning document. For the current release workflow and feed, see [Releasing](../RELEASING.md).
+
 **Date:** 2026-06-06
 **Status:** approved (design), pending implementation
 **Goal:** Let users update Whisky Claude from inside the app — automatic background checks + a manual "Check for Updates…" — instead of re-running `install.sh`.
@@ -7,9 +9,9 @@
 ## Context / constraints
 
 - App is **self-signed** (stable cert "Ahmad Sharaf Code Signing"), **not Apple-notarized**, no Apple Developer Program.
-- Public repo `ForceAI-KW/whisky-claude`, **MIT**. Currently distributed build-from-source via `scripts/install.sh`; **no GitHub Releases exist yet**.
+- Public repo `<owner>/whisky-claude`, **MIT**. Currently distributed build-from-source via `scripts/install.sh`; **no GitHub Releases exist yet**.
 - Xcode 16 project, `GENERATE_INFOPLIST_FILE = YES` (no explicit Info.plist — custom keys via `INFOPLIST_KEY_*`). `MARKETING_VERSION = 1.2.0`, `CURRENT_PROJECT_VERSION = 3`. Bundle id `com.ahmadsharaf.WhiskyClaude`. `LSUIElement = YES` (menu-bar agent).
-- Existing SPM dep: SwiftTerm. `gh` CLI authed as ForceAI-KW.
+- Existing SPM dep: SwiftTerm. `gh` CLI authenticated with release access.
 
 ## Decision
 
@@ -25,7 +27,7 @@ Rejected: lightweight self-rolled checker (more bespoke UI/security work), CI pu
 - **Status-bar menu:** add "Check for Updates…" → `updater.checkForUpdates(nil)`. Place it above "Quit".
 - **Settings → General:** "Automatically check for updates" toggle bound to `updater.automaticallyChecksForUpdates`.
 - **Info.plist keys** (via build settings, both Debug + Release):
-  - `INFOPLIST_KEY_SUFeedURL = https://raw.githubusercontent.com/ForceAI-KW/whisky-claude/master/appcast.xml`
+  - `INFOPLIST_KEY_SUFeedURL = https://raw.githubusercontent.com/<owner>/whisky-claude/master/appcast.xml`
   - `INFOPLIST_KEY_SUPublicEDKey = <public EdDSA key>`
   - `INFOPLIST_KEY_SUEnableInstallerLauncherService` not needed (no privileged installer; app is user-writable in /Applications).
 - Sandbox: app is **not** sandboxed → no XPC services needed for Sparkle.
@@ -46,7 +48,7 @@ Rejected: lightweight self-rolled checker (more bespoke UI/security work), CI pu
 8. `git commit` (version bump + appcast) + `git push` + push tag.
 
 ### Feed / hosting
-- `appcast.xml` at repo root, fetched from `raw.githubusercontent.com/ForceAI-KW/whisky-claude/master/appcast.xml`.
+- `appcast.xml` at repo root, fetched from `raw.githubusercontent.com/<owner>/whisky-claude/master/appcast.xml`.
 - Enclosure URLs point at the GitHub Release asset download URLs.
 
 ### Sparkle CLI tools

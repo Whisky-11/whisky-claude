@@ -1,5 +1,7 @@
 # Auto-Update (Sparkle) Implementation Plan
 
+> Historical planning document. For the current release workflow and feed, see [Releasing](../RELEASING.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans or subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
 
 **Goal:** Add in-app auto-update to Whisky Claude via Sparkle, with a local `release.sh` that publishes signed builds to GitHub Releases + an `appcast.xml` feed.
@@ -109,7 +111,7 @@
 
 - [ ] **Step 1:** Add to BOTH configurations' `buildSettings` (next to the existing `INFOPLIST_KEY_*`):
   ```
-  INFOPLIST_KEY_SUFeedURL = "https://raw.githubusercontent.com/ForceAI-KW/whisky-claude/master/appcast.xml";
+  INFOPLIST_KEY_SUFeedURL = "https://raw.githubusercontent.com/<owner>/whisky-claude/master/appcast.xml";
   INFOPLIST_KEY_SUPublicEDKey = "<PUBLIC_KEY_FROM_TASK_2>";
   ```
 
@@ -216,7 +218,7 @@
   <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
     <channel>
       <title>Whisky Claude</title>
-      <link>https://raw.githubusercontent.com/ForceAI-KW/whisky-claude/master/appcast.xml</link>
+      <link>https://raw.githubusercontent.com/<owner>/whisky-claude/master/appcast.xml</link>
       <description>Whisky Claude updates</description>
       <language>en</language>
       <!-- release.sh prepends <item> entries here -->
@@ -249,7 +251,7 @@
   [ -z "$(git status --porcelain)" ] || { echo "✗ working tree not clean"; exit 1; }
 
   PROJ="WhiskyClaude.xcodeproj"; SCHEME="WhiskyClaude"; APPNAME="Whisky Claude"
-  REPO="ForceAI-KW/whisky-claude"
+  REPO="<owner>/whisky-claude"
   REL="build/Build/Products/Release"
   ZIP="WhiskyClaude-${VERSION}.zip"
 

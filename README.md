@@ -36,10 +36,17 @@ Plus:
 
 - **The only network use is update checks.** Sparkle fetches the appcast (`appcast.xml` on GitHub) to look for new versions, and downloads an update only when one is available — turn automatic checks off in Settings. Everything else runs locally; no telemetry, no analytics.
 - **Microphone audio** (used only when the slap trigger or wake-word recognizer is enabled — **both off by default**) is analyzed in-buffer via a shared audio session and immediately discarded. It is never saved to disk, never sent anywhere.
-- **Claude Code hooks** write event payloads to `~/.claude/pet-events/`. Each event is consumed within milliseconds and deleted.
+- **Claude Code hooks** write event payloads to `~/.claude/pet-events/`. The app consumes and removes event files while it is running; it discards leftover events at startup.
 - Sandboxing intentionally disabled — needs to read `~/.claude/pet-events/` and post an `IOPMAssertion`.
 
 ## Install
+
+**Latest packaged release:** [v1.3.0](https://github.com/Whisky-11/whisky-claude/releases/tag/v1.3.0).
+The default branch has unreleased fixes for hook installation, shared-helper ownership, event-watcher restarts, and duplicate
+build artifacts. To use them before the next packaged release, build from current source below.
+
+For a source build, you need macOS 26+, Xcode with the macOS 26 SDK, `jq`, and an existing
+Claude Code `~/.claude/settings.json` file. Git is needed to clone the repository.
 
 ```bash
 git clone https://github.com/Whisky-11/whisky-claude.git
@@ -51,16 +58,17 @@ The installer:
 1. Builds the Release config and signs with a stable self-signed certificate if one is installed in your login keychain (falls back to ad-hoc otherwise — see [Persistent permissions](#persistent-permissions) below)
 2. Detects a change of signing identity vs the previously-installed copy and resets stale TCC grants only when needed
 3. Copies the app to `/Applications/Whisky Claude.app`
-4. Installs the Claude Code hook helper to `~/.claude/scripts/wc-event.sh` — **unless [force-ai-foundation](https://github.com/ForceAI-KW/force-ai-foundation) already owns it** (see [Hook helper ownership](#hook-helper-ownership) below), in which case this step is skipped so the two installers can't silently overwrite each other
+4. Installs its private event helper at `~/.claude/scripts/whisky-claude-event.sh`, without replacing the shared legacy helper.
 5. Wires the 4 hooks (`Stop`, `Notification`, `PreToolUse`, `UserPromptSubmit`) into `~/.claude/settings.json` — safely, preserving any other hooks you already have
 6. Registers as a macOS Login Item so it auto-starts at login
 7. Cleans up build artifacts so they don't appear as duplicate apps in Spotlight
 
 ### Hook helper ownership
 
-`~/.claude/scripts/wc-event.sh` is a small shell script, not an app-specific file — if you also run [force-ai-foundation](https://github.com/ForceAI-KW/force-ai-foundation) (which installs its own `ops/wc-event.sh` to the same path as part of its general Claude Code hook tooling), **foundation owns that file**, not Whisky Claude. `./scripts/install.sh` detects this — an already-installed helper carrying a `# claude-hook:` declaration header, or a `force-ai-foundation` checkout on this machine — and skips writing to it rather than overwriting it, whichever installer happens to run last. Without this check, the "last installer wins" silently: an older copy overwriting a fixed one previously let an unbounded-growth log accumulate to 240MB of raw tool payloads.
-
-If foundation is not present, `./scripts/install.sh` installs the bundled copy at `scripts/dot-claude/wc-event.sh` as before — same event JSON format written to `~/.claude/pet-events/`. That bundled copy is kept in sync with foundation's canonical version so a standalone install gets the same safe (metadata-only, size-capped) logging behaviour; see the comment at the top of `scripts/dot-claude/wc-event.sh` for how to refresh it.
+New installs use `~/.claude/scripts/whisky-claude-event.sh`. An existing
+`wc-event.sh` registration is left alone when it already covers the same event
+and matcher. The app still reads the same event directory, so other senders can
+continue to work. The installer checks that Claude settings are valid before building or replacing the app.
 
 ### Persistent permissions (v1.2.0+)
 
@@ -82,9 +90,9 @@ security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
   -k "" ~/Library/Keychains/login.keychain-db
 ```
 
-Once installed, every future `./scripts/install.sh` keeps the same Designated Requirement and your grants persist forever.
+Reinstalling with the same identity can preserve macOS permissions. Changing the signing identity or system privacy settings can require a new grant.
 
-The installer also handles the migration: if you've already installed Whisky Claude with ad-hoc signing and then add a stable cert, the next install detects the DR change and calls `tccutil reset` for every relevant TCC bucket so you get one clean round of prompts. From then on, no more re-grants.
+The installer also handles the migration: if you've already installed Whisky Claude with ad-hoc signing and then add a stable cert, the next install detects the DR change and calls `tccutil reset` for every relevant TCC bucket so you get one clean round of prompts. Subsequent installs using the same identity generally do not need that reset.
 
 ### Uninstall
 
@@ -92,17 +100,22 @@ Either:
 - **From the app**: Menu bar icon → Settings → About → "Uninstall Whisky Claude…"
 - **From the shell**: `./scripts/uninstall.sh`
 
-Both paths walk through every install side-effect in reverse and back up `~/.claude/settings.json` before modifying it.
+Both paths remove the exact Whisky Claude hook registrations and its private
+helper. They preserve ambiguous legacy hooks, other tools’ helpers, shared event
+files, and logs. Your settings are backed up if the hooks change. The shell
+uninstaller also supports `--hooks-only` to remove just the hook setup without
+touching the app bundle or login item.
 
 ## Updating
 
 Whisky Claude updates itself via [Sparkle](https://sparkle-project.org). It checks
 for new versions in the background, and you can check anytime from the menu bar
 icon → **Check for Updates…**. Toggle the background checks in Settings → General.
-Updates are EdDSA-signed and install in place — no need to re-run the installer.
+Sparkle verifies the update archive and replaces the app bundle. It does not rerun the source
+installer or update user-level Claude hooks; follow the release notes if those need attention.
 
-(The app is self-signed, not Apple-notarized, so only the *first* download is
-Gatekeeper-quarantined — right-click → Open once. Updates after that are seamless.)
+The packaged build is not Apple-notarized. macOS may warn or block its first launch, depending
+on your settings. Building from source is an alternative.
 
 Maintainers: see [`docs/RELEASING.md`](docs/RELEASING.md) to cut a release.
 
@@ -114,7 +127,7 @@ Maintainers: see [`docs/RELEASING.md`](docs/RELEASING.md) to cut a release.
 │  (Stop / Notification / PreToolUse / UserPrompt)│
 │                  │                              │
 │                  ▼                              │
-│  ~/.claude/scripts/wc-event.sh                  │
+│  ~/.claude/scripts/whisky-claude-event.sh        │
 │  (writes event JSON atomically via mv)          │
 │                  │                              │
 │                  ▼                              │
@@ -134,23 +147,25 @@ Maintainers: see [`docs/RELEASING.md`](docs/RELEASING.md) to cut a release.
 └─────────────────────────────────────────────────┘
 ```
 
-The mascot is a borderless `NSPanel` at `statusBar` level, positioned using `NSScreen.builtIn.auxiliaryTopLeftArea`/`auxiliaryTopRightArea` so it reads real notch measurements, not guesses. It's `ignoresMouseEvents = true` so it never intercepts clicks, and constrained horizontally to the notch's outline so it never covers menu items in apps with long menu bars (Xcode, Logic, Final Cut).
+The mascot is a borderless AppKit panel positioned just below the menu bar on the built-in
+display. It uses the display’s notch geometry when available, and a fallback seat distance
+otherwise. It passes mouse clicks through to the windows underneath.
 
 More detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Requirements
 
 - macOS 26 (Tahoe) or later — the app's deployment target
-- A MacBook with a notch is ideal; works on un-notched Macs too (mascot anchors to menu bar bottom)
+- A built-in display; there is a fallback position for built-in displays without a notch
 - For wake words: microphone + Speech Recognition permission (macOS prompts on first use)
-- **To open Terminal as a new tab in your existing window** (vs. a new window every time): Accessibility permission. The first time you click "Open Claude in Terminal" or say the wake word, Whisky Claude shows a one-shot dialog with a button that deep-links to System Settings → Privacy & Security → Accessibility. Without it, Terminal still opens — just as a new window. With ad-hoc signing the binary's signature changes on every reinstall (you'd re-grant each time); see [Persistent permissions](#persistent-permissions) above for the stable-cert setup that fixes this once and for all.
+- **To open Terminal as a new tab in your existing window** (vs. a new window every time): Accessibility permission. The first time you click "Open Claude in Terminal" or say the wake word, Whisky Claude shows a one-shot dialog with a button that deep-links to System Settings → Privacy & Security → Accessibility. Without it, Terminal still opens — just as a new window. With ad-hoc signing the binary's signature changes on every reinstall (you'd re-grant each time); see [Persistent permissions](#persistent-permissions) above for the stable-cert setup that can preserve grants across reinstalls.
 
 ## Settings
 
 Click the menu bar icon → **Settings…**
 
 - **General** — toggle the mascot, sounds, "keep Mac awake", **and pick custom audio files** for attention + done events (with a one-click preview button)
-- **Voice** — opt into wake words ("hey Claude" / "hey Whisky")
+- **Voice** — opt into wake words (“hey Claude” / “hey Whisky”) or the single-slap trigger, and adjust slap sensitivity
 - **About** — version info, links, and the uninstall button
 
 ## Credits
@@ -163,9 +178,13 @@ frames come from [**clawd-on-desk**](https://github.com/rullerzhou-afk/clawd-on-
 why Whisky Claude is AGPL-3.0 rather than MIT. "Claude" and "Clawd" are trademarks of
 Anthropic; this project is independent and not affiliated with or endorsed by them.
 
+## Related tool
+
+[Claude Kit](https://github.com/voidengineer-911/mypovonai-claude-kit) is a separate toolkit for worktrees and guardrails. Whisky Claude does not require it.
+
 ## Contributing
 
-Bug reports + PRs welcome.
+Bug reports and PRs welcome. See the [architecture reference](docs/ARCHITECTURE.md) for the build and test commands.
 
 ## License
 
