@@ -1,7 +1,12 @@
 # Releasing Whisky Claude
 
 Whisky Claude auto-updates via [Sparkle](https://sparkle-project.org). Cutting a
-release = build + sign + publish so existing installs pick it up automatically.
+release = build + sign + publish so existing installs can discover the update.
+
+The latest published release is
+[v1.3.0](https://github.com/Whisky-11/whisky-claude/releases/tag/v1.3.0). The live update feed is
+[appcast.xml on the default branch](https://raw.githubusercontent.com/Whisky-11/whisky-claude/master/appcast.xml).
+Default-branch commits are not distributed through Sparkle until a matching release and feed item exist.
 
 ## One command
 
@@ -50,7 +55,19 @@ The app is **self-signed, not Apple-notarized** (no Apple Developer Program).
 - A **first-ever download** is quarantined: right-click → Open once (or run
   `./scripts/install.sh` to build from source). This is unchanged from before.
 
-## Manual update test (do this after the first release)
+## If the GitHub repository changes owner
+
+Existing app bundles keep the feed URL they shipped with. Changing the URL in source alone
+does not reach those installations. Before any new publication, verify that an already
+installed build can still fetch its update feed and that release ZIP links remain reachable,
+including historical entries. Maintain the existing update verification identity unless
+there is a separate migration plan.
+
+After a confirmed move, review the release script, `SUFeedURL` in `WhiskyClaude/Info.plist`,
+the feed’s self-link and new enclosure URLs, and installation and support links. Run the
+manual update test below on macOS before announcing a new distribution location.
+
+## Manual update test
 
 1. Have an older version installed + running (e.g. `./scripts/install.sh` at the
    current version).

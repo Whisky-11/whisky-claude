@@ -1,15 +1,7 @@
 #!/bin/bash
 # --------------------------------------------------------------------
-# SYNCED COPY — canonical source: ops/wc-event.sh in ForceAI-KW/force-ai-foundation
-# (github.com/ForceAI-KW/force-ai-foundation). Used only for a STANDALONE Whisky
-# Claude install (no force-ai-foundation checked out) — scripts/install.sh detects
-# a foundation-managed ~/.claude/scripts/wc-event.sh and skips overwriting it, so
-# whichever installer runs last no longer silently wins. Do not hand-edit; refresh
-# with:
-#   git -C ~/Desktop/projects/force-ai-foundation fetch origin
-#   git -C ~/Desktop/projects/force-ai-foundation show origin/master:ops/wc-event.sh \
-#     > scripts/dot-claude/wc-event.sh
-# --------------------------------------------------------------------
+# Bundled helper, adapted from the earlier shared event helper. Source history
+# records its provenance. The current installer uses a separate app-owned path.
 # --------------------------------------------------------------------
 # claude-hook declaration — read by ops/dead-gate-detect.sh, which fails the
 # OS self-check if a declared hook is not actually registered in
@@ -21,7 +13,7 @@
 # claude-hook: UserPromptSubmit
 # --------------------------------------------------------------------
 # Whisky Claude hook helper — writes a pet-event JSON for WhiskyClaude.app
-# to consume + logs every invocation to ~/.claude/logs/wc-event.log so the
+# to consume + logs every invocation to ~/.claude/logs/whisky-claude-event.log so the
 # user can verify hooks are firing from real Claude Code sessions.
 # Usage: wc-event.sh <event_type>   (attention | thinking | working | done | idle)
 
@@ -36,7 +28,7 @@ case "$EVENT_TYPE" in
     attention|thinking|working|done|idle) ;;
     *) EVENT_TYPE=idle ;;
 esac
-LOG="$HOME/.claude/logs/wc-event.log"
+LOG="$HOME/.claude/logs/whisky-claude-event.log"
 EVENTS_DIR="$HOME/.claude/pet-events"
 
 mkdir -p "$(dirname "$LOG")" "$EVENTS_DIR"
@@ -48,7 +40,7 @@ chmod 600 "$LOG" 2>/dev/null
 # Rotate the log if it has grown past ~1MB. Runs on every hook event, so keep
 # it cheap: a single stat-based size check, no `wc -l`, no extra subprocesses
 # beyond mv/chmod (and those only fire when we actually rotate). Keeps exactly
-# one generation (wc-event.log.1) and re-applies 600 perms — the log carried
+# one generation (whisky-claude-event.log.1) and re-applies 600 perms — the log carried
 # secrets before payload logging was removed below, and 240MB/264k lines of
 # unbounded growth is what this guards against (2026-09-15).
 MAX_LOG_BYTES=$((1024 * 1024))
@@ -101,14 +93,14 @@ fi
     echo "[$ts] event=$EVENT_TYPE pid=$$ ppid=$PPID payload_bytes=${#payload} session_id=$session_id hook_event_name=$hook_event_name tool_name=$tool_name"
 } >> "$LOG" 2>&1
 
-uuid=$(uuidgen | tr 'A-Z' 'a-z')
-final="$EVENTS_DIR/$uuid.json"
-tmp="$EVENTS_DIR/$uuid.json.tmp"
+tmp="$(mktemp "$EVENTS_DIR/event.XXXXXXXX")" || exit 1
+final="$tmp.json"
+trap 'rm -f "$tmp"' EXIT
 
-# Write to a .tmp file FIRST, then rename atomically to .json. This avoids
+# Write to a private temporary file FIRST, then rename atomically to .json. This avoids
 # a race where the watcher (DispatchSource on .write events) reads the file
 # while we're still streaming bytes into it — Swift's JSONDecoder would
-# see truncated content and silently drop the event. The .tmp suffix means
+# see truncated content and silently drop the event. The non-JSON name means
 # the watcher's `pathExtension == "json"` filter ignores it during writing.
 #
 # The JSON is built by jq with --arg, never by splicing strings into a
@@ -118,8 +110,9 @@ tmp="$EVENTS_DIR/$uuid.json.tmp"
 if command -v jq >/dev/null 2>&1; then
     jq -n --arg type "$EVENT_TYPE" --arg ts "$ts" \
           --arg session_id "$session_id" --arg message "$message" \
-          '{type: $type, ts: $ts, session_id: $session_id, message: $message}' > "$tmp"
+          '{type: $type, ts: $ts, session_id: $session_id, message: $message}' > "$tmp" || exit 1
 else
-    printf '{"type":"%s","ts":"%s","session_id":"","message":""}\n' "$EVENT_TYPE" "$ts" > "$tmp"
+    printf '{"type":"%s","ts":"%s","session_id":"","message":""}\n' "$EVENT_TYPE" "$ts" > "$tmp" || exit 1
 fi
-mv "$tmp" "$final"
+mv "$tmp" "$final" || exit 1
+trap - EXIT

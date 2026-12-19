@@ -30,7 +30,6 @@ final class EventWatcher {
 
     private let dir: URL
     private var source: DispatchSourceFileSystemObject?
-    private var fd: Int32 = -1
     private let queue = DispatchQueue(label: "WhiskyClaude.eventWatcher")
 
     private struct Event: Decodable {
@@ -52,7 +51,7 @@ final class EventWatcher {
         // AFTER the watcher is live.
         discardStaleFiles()
 
-        fd = open(dir.path, O_EVTONLY)
+        let fd = open(dir.path, O_EVTONLY)
         guard fd >= 0 else {
             NSLog("[WhiskyClaude] EventWatcher: open() failed: \(String(cString: strerror(errno)))")
             return
@@ -61,10 +60,8 @@ final class EventWatcher {
             fileDescriptor: fd, eventMask: [.write], queue: queue
         )
         src.setEventHandler { [weak self] in self?.scan() }
-        src.setCancelHandler { [weak self] in
-            if let fd = self?.fd, fd >= 0 { close(fd) }
-            self?.fd = -1
-        }
+        // Each source owns the descriptor it opened, even if a new source starts first.
+        src.setCancelHandler { [fd] in _ = close(fd) }
         source = src
         src.resume()
         NSLog("[WhiskyClaude] EventWatcher: watching \(dir.path)")

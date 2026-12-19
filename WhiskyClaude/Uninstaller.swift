@@ -1,22 +1,8 @@
 import AppKit
 import Foundation
 
-/// In-process uninstaller for Whisky Claude. Walks through every install
-/// side-effect and reverses it:
-///   1. Remove Claude Code hooks from ~/.claude/settings.json (preserves
-///      any non-Whisky hooks the user has configured)
-///   2. Delete the pet-event helper at ~/.claude/scripts/wc-event.sh
-///   3. Delete the pet-events dir + any leftover events
-///   4. Delete the wc-event log + the logs dir if empty
-///   5. Remove the macOS Login Item registration
-///   6. Release the IOPMAssertion (so the Mac returns to normal sleep)
-///   7. Reset Whisky Claude's UserDefaults so a future re-install starts fresh
-///   8. Delete /Applications/Whisky Claude.app and quit the process
-///
-/// All filesystem operations are best-effort — if a step fails (file already
-/// gone, permission denied), we log it and continue. The user only sees a
-/// single confirmation dialog before the sequence runs, then an info dialog
-/// at the end if any step had non-trivial errors.
+/// Removes Whisky Claude's own settings registrations and private helper.
+/// Shared event files, logs, and ambiguous legacy hooks are left alone.
 enum Uninstaller {
 
     /// Presents an NSAlert confirmation, then runs the uninstall sequence
@@ -28,11 +14,11 @@ enum Uninstaller {
         This will:
           • Remove the app from /Applications
           • Remove the Claude Code hooks (Stop / Notification / PreToolUse / UserPromptSubmit)
-          • Remove the pet-event helper at ~/.claude/scripts/wc-event.sh
+          • Remove the private Whisky Claude event helper
           • Remove the Login Item registration
           • Quit the app
 
-        Your Claude Code installation, settings, and other hooks (if any) are NOT touched.
+        Other Claude Code settings, legacy hooks, event files, and logs are preserved.
         """
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Uninstall")
@@ -56,29 +42,13 @@ enum Uninstaller {
     static func runUninstall() {
         var errors: [String] = []
 
-        // 1. Hooks
+        // Only remove our helper after settings were successfully updated.
         do {
             try removeClaudeCodeHooks()
+            let helperPath = NSString(string: "~/.claude/scripts/whisky-claude-event.sh").expandingTildeInPath
+            tryRemove(path: helperPath, label: "private helper script", errors: &errors)
         } catch {
             errors.append("hooks: \(error.localizedDescription)")
-        }
-
-        // 2. Helper script
-        let helperPath = NSString(string: "~/.claude/scripts/wc-event.sh").expandingTildeInPath
-        tryRemove(path: helperPath, label: "helper script", errors: &errors)
-
-        // 3. Pet-events dir
-        let petEventsDir = NSString(string: "~/.claude/pet-events").expandingTildeInPath
-        tryRemove(path: petEventsDir, label: "pet-events dir", errors: &errors)
-
-        // 4. Log file
-        let logFile = NSString(string: "~/.claude/logs/wc-event.log").expandingTildeInPath
-        tryRemove(path: logFile, label: "log file", errors: &errors)
-        // Remove the logs dir if it's empty (don't touch it if user has other logs)
-        let logsDir = NSString(string: "~/.claude/logs").expandingTildeInPath
-        if let contents = try? FileManager.default.contentsOfDirectory(atPath: logsDir),
-           contents.isEmpty {
-            try? FileManager.default.removeItem(atPath: logsDir)
         }
 
         // 5. Login Item
@@ -123,7 +93,7 @@ enum Uninstaller {
     /// event arrays.
     private static func removeClaudeCodeHooks() throws {
         let settingsPath = NSString(string: "~/.claude/settings.json").expandingTildeInPath
-        let url = URL(fileURLWithPath: settingsPath)
+        let url = URL(fileURLWithPath: settingsPath).resolvingSymlinksInPath()
         guard FileManager.default.fileExists(atPath: settingsPath) else { return }
 
         let data = try Data(contentsOf: url)
@@ -131,25 +101,26 @@ enum Uninstaller {
             throw NSError(domain: "Uninstaller", code: 1, userInfo: [NSLocalizedDescriptionKey: "settings.json is not a JSON object"])
         }
 
-        // Timestamped backup so the user can recover if something goes wrong.
-        let backupURL = url.appendingPathExtension("bak.\(Int(Date().timeIntervalSince1970))")
-        try? FileManager.default.copyItem(at: url, to: backupURL)
+        let helper = NSString(string: "~/.claude/scripts/whisky-claude-event.sh").expandingTildeInPath
+        let quoted = "'" + helper.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let ourCommands = Set(["done", "attention", "working", "thinking"].map { quoted + " " + $0 })
+        var changed = false
 
-        // Remove ONLY our own handlers (any hook whose command references
-        // wc-event.sh), in every event. install-hooks.sh appends next to the
-        // user's own hooks in the same arrays, so dropping whole event keys
-        // would delete theirs and leaving mixed arrays alone would leave ours.
-        // Matcher groups left with no handlers are dropped, then empty events,
-        // then an empty "hooks" object.
         if var hooks = json["hooks"] as? [String: Any] {
             for event in Array(hooks.keys) {
                 guard let groups = hooks[event] as? [[String: Any]] else { continue }
                 var kept: [[String: Any]] = []
                 for var group in groups {
                     if let inner = group["hooks"] as? [[String: Any]] {
-                        let others = inner.filter { !isOurHook($0) }
-                        if others.isEmpty { continue }
-                        group["hooks"] = others
+                        let others = inner.filter { hook in
+                            guard hook["type"] as? String == "command", let command = hook["command"] as? String else { return true }
+                            return !ourCommands.contains(command)
+                        }
+                        if others.count != inner.count {
+                            changed = true
+                            if others.isEmpty { continue }
+                            group["hooks"] = others
+                        }
                     }
                     kept.append(group)
                 }
@@ -166,14 +137,11 @@ enum Uninstaller {
             }
         }
 
+        guard changed else { return }
+        let backupURL = url.appendingPathExtension("bak.\(Int(Date().timeIntervalSince1970)).\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: url, to: backupURL)
         let out = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
         try out.write(to: url, options: .atomic)
-    }
-
-    /// True if this hook handler runs the Whisky Claude helper script.
-    private static func isOurHook(_ hook: [String: Any]) -> Bool {
-        let cmd = hook["command"] as? String ?? ""
-        return cmd.contains("wc-event.sh")
     }
 
     private static func tryRemove(path: String, label: String, errors: inout [String]) {

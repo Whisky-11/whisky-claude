@@ -223,7 +223,7 @@ struct AboutTab: View {
 
             HStack(spacing: 24) {
                 Button("Source") {
-                    if let url = URL(string: "https://github.com/ForceAI-KW/whisky-claude") {
+                    if let url = URL(string: "https://github.com/Whisky-11/whisky-claude") {
                         NSWorkspace.shared.open(url)
                     }
                 }
