@@ -41,7 +41,7 @@ Plus:
 
 ## Install
 
-**Latest packaged release:** [v1.3.0](https://github.com/Whisky-11/whisky-claude/releases/tag/v1.3.0).
+**Latest packaged release:** [v1.3.0](https://github.com/voidengineer-911/whisky-claude/releases/tag/v1.3.0).
 The default branch has unreleased fixes for hook installation, shared-helper ownership, event-watcher restarts, and duplicate
 build artifacts. To use them before the next packaged release, build from current source below.
 
@@ -49,7 +49,7 @@ For a source build, you need macOS 26+, Xcode with the macOS 26 SDK, `jq`, and a
 Claude Code `~/.claude/settings.json` file. Git is needed to clone the repository.
 
 ```bash
-git clone https://github.com/Whisky-11/whisky-claude.git
+git clone https://github.com/voidengineer-911/whisky-claude.git
 cd whisky-claude
 ./scripts/install.sh
 ```

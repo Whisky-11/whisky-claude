@@ -4,8 +4,9 @@ Whisky Claude auto-updates via [Sparkle](https://sparkle-project.org). Cutting a
 release = build + sign + publish so existing installs can discover the update.
 
 The latest published release is
-[v1.3.0](https://github.com/Whisky-11/whisky-claude/releases/tag/v1.3.0). The live update feed is
-[appcast.xml on the default branch](https://raw.githubusercontent.com/Whisky-11/whisky-claude/master/appcast.xml).
+[v1.3.0](https://github.com/voidengineer-911/whisky-claude/releases/tag/v1.3.0). The live update feed is
+[appcast.xml on the default branch](https://raw.githubusercontent.com/voidengineer-911/whisky-claude/master/appcast.xml).
+Existing local clones can run `git remote set-url origin https://github.com/voidengineer-911/whisky-claude.git`. The published v1.3.0 bundle already uses this feed.
 Default-branch commits are not distributed through Sparkle until a matching release and feed item exist.
 
 ## One command
